@@ -45,9 +45,13 @@ end
 _G.NevercoreESP = {}
 
 local Window = WindUI:CreateWindow({
-    Title = "NEVERCORE", Author = "v3.0", Icon = "infinity", Theme = "Rose",
-    Folder = "NevercoreX", Size = UDim2.fromOffset(620, 480),
-    MinSize = Vector2.new(560, 350), MaxSize = Vector2.new(850, 560),
+    Title = "NEVERCORE",
+    Author = "v3.0",
+    Icon = "infinity",
+    Folder = "NevercoreX",
+    Size = UDim2.fromOffset(620, 480),
+    MinSize = Vector2.new(560, 350),
+    MaxSize = Vector2.new(850, 560),
     Resizable = true,
     OpenButton = {Title = "OPEN", Enabled = true, Draggable = true},
     Topbar = {Height = 44, ButtonsType = "Default"}
@@ -104,23 +108,21 @@ local function CheckVisibility(tp)
     if not suc or not res then return true end
     local hd = (Camera.CFrame.Position - res.Position).Magnitude
     local td = (Camera.CFrame.Position - tp.Position).Magnitude
-    return hd >= td - 0.1
+    return hd >= td - 0.01
 end
 
 local function GetAimRadius()
+    local aimFOV = math.min(Config.AimFOV, 179)
     if Camera.ViewportSize.X <= 0 or Camera.FieldOfView <= 0 then return 100 end
-    local halfFOV = math.rad(Config.AimFOV) / 2
+    local halfFOV = math.rad(aimFOV) / 2
     local camHalfFOV = math.rad(Camera.FieldOfView) / 2
     return (math.tan(halfFOV) / math.tan(camHalfFOV)) * (Camera.ViewportSize.X / 2)
 end
 
 local function GetVisualAimRadius()
-    local minFOV = 10
-    local maxFOV = 360
-    local minRadius = 10
-    local maxRadius = 80
-    local clampedFOV = math.clamp(Config.AimFOV, minFOV, maxFOV)
-    return minRadius + (clampedFOV - minFOV) / (maxFOV - minFOV) * (maxRadius - minRadius)
+    local minFOV, maxFOV, minR, maxR = 10, 360, 10, 300
+    local clamped = math.clamp(Config.AimFOV, minFOV, maxFOV)
+    return minR + (clamped - minFOV) / (maxFOV - minFOV) * (maxR - minR)
 end
 
 local function GetBestTarget()
@@ -133,8 +135,9 @@ local function GetBestTarget()
                 local sp, on = Camera:WorldToViewportPoint(tp.Position)
                 if on then
                     local sc = Vector2.new(Camera.ViewportSize.X/2, Camera.ViewportSize.Y/2)
-                    local df = (Vector2.new(sp.X, sp.Y) - sc).Magnitude
-                    if df <= GetAimRadius() then return tp end
+                    if (Vector2.new(sp.X, sp.Y) - sc).Magnitude <= GetAimRadius() then
+                        return tp
+                    end
                 end
             end
         end
@@ -179,7 +182,8 @@ end
 
 local ESPData = {}
 local function CreateESP(pl)
-    if not DrawingLib or ESPData[pl] then return end
+    if not DrawingLib then return end
+    if ESPData[pl] then return end
     local d = {}
     local function SD(typ, props)
         local suc, obj = pcall(function()
@@ -231,13 +235,9 @@ local function UpdateESP()
     end
     local toRemove = {}
     for pl, _ in pairs(ESPData) do
-        if not Players:GetPlayerByUserId(pl.UserId) then
-            table.insert(toRemove, pl)
-        end
+        if not Players:GetPlayerByUserId(pl.UserId) then table.insert(toRemove, pl) end
     end
-    for _, pl in ipairs(toRemove) do
-        RemoveESP(pl)
-    end
+    for _, pl in ipairs(toRemove) do RemoveESP(pl) end
 
     if not Config.ESPEnabled then
         for _, d in pairs(ESPData) do
@@ -281,13 +281,16 @@ local function UpdateESP()
         elseif IsTeam(pl) then col = Color3.fromRGB(100,255,100) end
         if Config.RainbowESP then col = Color3.fromHSV(tick() % 5 / 5, 1, 1) end
 
+        for _, line in ipairs(d.CornerLines) do line.Visible = false end
+        for _, line in ipairs(d.Box3DLines) do line.Visible = false end
+
         if Config.ESPBoxes then
             if d.Box then d.Box.Visible = true; d.Box.Size = Vector2.new(w,h); d.Box.Position = Vector2.new(x-w/2, y-h/2); d.Box.Color = col end
         else
             if d.Box then d.Box.Visible = false end
         end
 
-        if Config.ESPCorners and d.CornerLines and #d.CornerLines >= 8 then
+        if Config.ESPCorners and #d.CornerLines >= 8 then
             local off = math.min(15, w*0.15, h*0.15)
             local corners = {
                 {Vector2.new(x-w/2, y-h/2), Vector2.new(x-w/2+off, y-h/2)},
@@ -299,18 +302,15 @@ local function UpdateESP()
                 {Vector2.new(x+w/2-off, y+h/2), Vector2.new(x+w/2, y+h/2)},
                 {Vector2.new(x+w/2, y+h/2-off), Vector2.new(x+w/2, y+h/2)},
             }
-            for i, line in ipairs(d.CornerLines) do
-                if i <= #corners then
+            for i = 1, 8 do
+                local line = d.CornerLines[i]
+                if line then
                     line.Visible = true; line.From = corners[i][1]; line.To = corners[i][2]; line.Color = col
-                else
-                    line.Visible = false
                 end
             end
-        elseif d.CornerLines then
-            for _, line in ipairs(d.CornerLines) do line.Visible = false end
         end
 
-        if Config.ESP3DBox and d.Box3DLines and #d.Box3DLines >= 12 then
+        if Config.ESP3DBox and #d.Box3DLines >= 12 then
             local head = c:FindFirstChild("Head")
             local bottom = root.Position - Vector3.new(0,3.5,0)
             local top = head and head.Position+Vector3.new(0,0.5,0) or root.Position+Vector3.new(0,2.5,0)
@@ -322,16 +322,13 @@ local function UpdateESP()
                 p2d[#p2d+1] = vis2 and Vector2.new(sp2.X, sp2.Y) or nil
             end
             local edges = {{1,2},{2,3},{3,4},{4,1},{5,6},{6,7},{7,8},{8,5},{1,5},{2,6},{3,7},{4,8}}
-            for i, e in ipairs(edges) do
-                if p2d[e[1]] and p2d[e[2]] and i <= #d.Box3DLines then
+            for i = 1, math.min(12, #d.Box3DLines) do
+                local e = edges[i]
+                if p2d[e[1]] and p2d[e[2]] then
                     local line = d.Box3DLines[i]
                     line.Visible = true; line.From = p2d[e[1]]; line.To = p2d[e[2]]; line.Color = col
-                elseif i <= #d.Box3DLines then
-                    d.Box3DLines[i].Visible = false
                 end
             end
-        elseif d.Box3DLines then
-            for _, line in ipairs(d.Box3DLines) do line.Visible = false end
         end
 
         if Config.ESPNames and d.Name then
@@ -376,62 +373,82 @@ if DrawingLib then
     end)
 end
 
-Combat:Section({Title = "Aimbot", Side = "left"})
-Combat:Toggle({Title = "Aimbot", Default = false, Callback = function(v) Config.Aimbot = v end})
-Combat:Slider({Title = "Aim FOV", Value = {Min = 10, Max = 360, Default = 80}, Callback = function(v) Config.AimFOV = v end})
-Combat:Slider({Title = "Smoothness", Value = {Min = 1, Max = 10, Default = 3}, Callback = function(v) Config.Smoothness = v end})
-Combat:Dropdown({Title = "Target Part", Values = {"Head","HumanoidRootPart","UpperTorso","LowerTorso"}, Value = "Head", Callback = function(v) Config.AimPart = v end})
-Combat:Toggle({Title = "Lock Target", Default = true, Callback = function(v) Config.LockTarget = v; if not v then Config.LockedTarget = nil end end})
-Combat:Toggle({Title = "Prediction", Default = true, Callback = function(v) Config.Prediction = v end})
-Combat:Toggle({Title = "Auto Shoot", Default = false, Callback = function(v) Config.AutoShoot = v end})
-
-Combat:Section({Title = "Weapons", Side = "right"})
-Combat:Toggle({Title = "Trigger Bot", Default = false, Callback = function(v) Config.TriggerBot = v end})
-Combat:Toggle({Title = "Rapid Fire", Default = false, Callback = function(v) Config.RapidFire = v end})
-Combat:Toggle({Title = "Wall Check", Default = true, Callback = function(v) Config.WallCheck = v end})
-Combat:Toggle({Title = "Team Check", Default = true, Callback = function(v) Config.TeamCheck = v end})
-
-Movement:Section({Title = "Speed & Jump", Side = "left"})
-Movement:Slider({Title = "WalkSpeed", Value = {Min = 16, Max = 300, Default = 16}, Callback = function(v) Config.WalkSpeed = v end})
-Movement:Slider({Title = "JumpPower", Value = {Min = 50, Max = 400, Default = 50}, Callback = function(v) Config.JumpPower = v end})
-Movement:Toggle({Title = "Infinite Jump", Default = false, Callback = function(v) Config.InfJump = v end})
-Movement:Toggle({Title = "Bunny Hop", Default = false, Callback = function(v) Config.BHop = v end})
-Movement:Slider({Title = "BHop Speed", Value = {Min = 30, Max = 100, Default = 50}, Callback = function(v) Config.BHopSpeed = v end})
-
-Movement:Section({Title = "Flight", Side = "right"})
-Movement:Toggle({Title = "Noclip", Default = false, Callback = function(v) Config.Noclip = v end})
-Movement:Toggle({Title = "Fly", Default = false, Callback = function(v) Config.Fly = v end})
-Movement:Slider({Title = "Fly Speed", Value = {Min = 10, Max = 150, Default = 50}, Callback = function(v) Config.FlySpeed = v end})
-Movement:Toggle({Title = "AirWalk", Default = false, Callback = function(v) Config.AirWalk = v end})
-Movement:Slider({Title = "AirWalk Speed", Value = {Min = 10, Max = 100, Default = 30}, Callback = function(v) Config.AirWalkSpeed = v end})
-
-Movement:Section({Title = "Spin & Orbit", Side = "left"})
-Movement:Toggle({Title = "SpinBot", Default = false, Callback = function(v) Config.SpinBot = v end})
-Movement:Slider({Title = "Spin Speed", Value = {Min = 1, Max = 50, Default = 10}, Callback = function(v) Config.SpinSpeed = v end})
-Movement:Toggle({Title = "Orbit", Default = false, Callback = function(v) Config.Orbit = v end})
-local OrbitDropdown = Movement:Dropdown({
-    Title = "Orbit Target",
-    Values = GetPlayerNames(),
-    Value = "Auto (Closest Enemy)",
-    Callback = function(v) Config.OrbitTarget = v end
-})
-Movement:Slider({Title = "Orbit Speed", Value = {Min = 1, Max = 30, Default = 5}, Callback = function(v) Config.OrbitSpeed = v end})
-Movement:Slider({Title = "Orbit Distance", Value = {Min = 5, Max = 30, Default = 10}, Callback = function(v) Config.OrbitDistance = v end})
-
 local function GetPlayerNames()
     local names = {}
     for _, pl in ipairs(Players:GetPlayers()) do
         if pl ~= Plr then table.insert(names, pl.Name) end
     end
-    if #names == 0 then names = {""} end
     return names
 end
 
-Visuals:Section({Title = "ESP", Side = "left"})
-Visuals:Toggle({Title = "Enable ESP", Default = false, Callback = function(v) Config.ESPEnabled = v end})
-Visuals:Dropdown({
-    Title = "ESP Elements", Multi = true,
-    Values = {"Boxes","Corners","3D Box","Names","Distance","Tracers","Health","Weapon"},
+local function GetOrbitPlayerNames()
+    local names = {"Auto (Closest Enemy)"}
+    for _, pl in ipairs(Players:GetPlayers()) do
+        if pl ~= Plr then table.insert(names, pl.Name) end
+    end
+    return names
+end
+
+local aimSection = Combat:Section({Title = "Aimbot"})
+aimSection:Toggle({Title = "Aimbot", Default = false, Callback = function(v) Config.Aimbot = v end})
+aimSection:Slider({Title = "Aim FOV", Value = {Min = 10, Max = 360, Default = 80}, Callback = function(v) Config.AimFOV = v end})
+aimSection:Slider({Title = "Smoothness", Value = {Min = 1, Max = 10, Default = 3}, Callback = function(v) Config.Smoothness = v end})
+aimSection:Dropdown({
+    Title = "Target Part",
+    Values = {"Head", "HumanoidRootPart", "UpperTorso", "LowerTorso"},
+    Value = "Head",
+    Callback = function(v) Config.AimPart = v end
+})
+aimSection:Toggle({Title = "Lock Target", Default = true, Callback = function(v) Config.LockTarget = v; if not v then Config.LockedTarget = nil end end})
+aimSection:Toggle({Title = "Prediction", Default = true, Callback = function(v) Config.Prediction = v end})
+aimSection:Toggle({Title = "Auto Shoot", Default = false, Callback = function(v) Config.AutoShoot = v end})
+
+local weaponsSection = Combat:Section({Title = "Weapons"})
+weaponsSection:Toggle({Title = "Trigger Bot", Default = false, Callback = function(v) Config.TriggerBot = v end})
+weaponsSection:Toggle({Title = "Rapid Fire", Default = false, Callback = function(v) Config.RapidFire = v end})
+weaponsSection:Toggle({Title = "Wall Check", Default = true, Callback = function(v) Config.WallCheck = v end})
+weaponsSection:Toggle({Title = "Team Check", Default = true, Callback = function(v) Config.TeamCheck = v end})
+
+local speedSection = Movement:Section({Title = "Speed & Jump"})
+speedSection:Slider({Title = "WalkSpeed", Value = {Min = 16, Max = 300, Default = 16}, Callback = function(v) Config.WalkSpeed = v end})
+speedSection:Slider({Title = "JumpPower", Value = {Min = 50, Max = 400, Default = 50}, Callback = function(v) Config.JumpPower = v end})
+speedSection:Toggle({Title = "Infinite Jump", Default = false, Callback = function(v) Config.InfJump = v end})
+speedSection:Toggle({Title = "Bunny Hop", Default = false, Callback = function(v) Config.BHop = v end})
+speedSection:Slider({Title = "BHop Speed", Value = {Min = 30, Max = 100, Default = 50}, Callback = function(v) Config.BHopSpeed = v end})
+
+local flightSection = Movement:Section({Title = "Flight"})
+flightSection:Toggle({Title = "Noclip", Default = false, Callback = function(v) Config.Noclip = v end})
+flightSection:Toggle({Title = "Fly", Default = false, Callback = function(v) Config.Fly = v end})
+flightSection:Slider({Title = "Fly Speed", Value = {Min = 10, Max = 150, Default = 50}, Callback = function(v) Config.FlySpeed = v end})
+flightSection:Toggle({Title = "AirWalk", Default = false, Callback = function(v) Config.AirWalk = v end})
+flightSection:Slider({Title = "AirWalk Speed", Value = {Min = 10, Max = 100, Default = 30}, Callback = function(v) Config.AirWalkSpeed = v end})
+
+local spinOrbitSection = Movement:Section({Title = "Spin & Orbit"})
+spinOrbitSection:Toggle({Title = "SpinBot", Default = false, Callback = function(v) Config.SpinBot = v end})
+spinOrbitSection:Slider({Title = "Spin Speed", Value = {Min = 1, Max = 50, Default = 10}, Callback = function(v) Config.SpinSpeed = v end})
+spinOrbitSection:Toggle({Title = "Orbit", Default = false, Callback = function(v) Config.Orbit = v end})
+
+local OrbitDropdown
+local function CreateOrbitDropdown()
+    if OrbitDropdown then pcall(function() OrbitDropdown:Destroy() end) end
+    OrbitDropdown = spinOrbitSection:Dropdown({
+        Title = "Orbit Target",
+        Values = GetOrbitPlayerNames(),
+        Value = Config.OrbitTarget,
+        Callback = function(v) Config.OrbitTarget = v end
+    })
+end
+CreateOrbitDropdown()
+
+spinOrbitSection:Slider({Title = "Orbit Speed", Value = {Min = 1, Max = 30, Default = 5}, Callback = function(v) Config.OrbitSpeed = v end})
+spinOrbitSection:Slider({Title = "Orbit Distance", Value = {Min = 5, Max = 30, Default = 10}, Callback = function(v) Config.OrbitDistance = v end})
+
+local espSection = Visuals:Section({Title = "ESP"})
+espSection:Toggle({Title = "Enable ESP", Default = false, Callback = function(v) Config.ESPEnabled = v end})
+espSection:Dropdown({
+    Title = "ESP Elements",
+    Multi = true,
+    Values = {"Boxes", "Corners", "3D Box", "Names", "Distance", "Tracers", "Health", "Weapon"},
     Value = {},
     Callback = function(v)
         Config.ESPBoxes = false; Config.ESPCorners = false; Config.ESP3DBox = false;
@@ -450,49 +467,62 @@ Visuals:Dropdown({
         end
     end
 })
-Visuals:Toggle({Title = "Rainbow ESP", Default = false, Callback = function(v) Config.RainbowESP = v end})
+espSection:Toggle({Title = "Rainbow ESP", Default = false, Callback = function(v) Config.RainbowESP = v end})
 
-Visuals:Section({Title = "World", Side = "right"})
-Visuals:Slider({Title = "FOV", Value = {Min = 30, Max = 120, Default = 70}, Callback = function(v) Config.FOV = v; Camera.FieldOfView = v end})
-Visuals:Toggle({Title = "Fullbright", Default = false, Callback = function(v) Config.Fullbright = v; Lighting.Brightness = v and 3 or 1 end})
-Visuals:Toggle({Title = "No Fog", Default = false, Callback = function(v) Config.NoFog = v; Lighting.FogEnd = v and 99999 or 9999 end})
-Visuals:Toggle({Title = "Third Person", Default = false, Callback = function(v) Config.ThirdPerson = v end})
-Visuals:Slider({Title = "TP Distance", Value = {Min = 5, Max = 20, Default = 10}, Callback = function(v) Config.TPDistance = v end})
+local worldSection = Visuals:Section({Title = "World"})
+worldSection:Slider({Title = "FOV", Value = {Min = 30, Max = 120, Default = 70}, Callback = function(v) Config.FOV = v; Camera.FieldOfView = v end})
+worldSection:Toggle({Title = "Fullbright", Default = false, Callback = function(v) Config.Fullbright = v end})
+worldSection:Toggle({Title = "No Fog", Default = false, Callback = function(v) Config.NoFog = v end})
+worldSection:Toggle({Title = "Third Person", Default = false, Callback = function(v) Config.ThirdPerson = v end})
+worldSection:Slider({Title = "TP Distance", Value = {Min = 5, Max = 20, Default = 10}, Callback = function(v) Config.TPDistance = v end})
 
-Misc:Section({Title = "Teleport", Side = "left"})
-local TeleportDropdown = Misc:Dropdown({
-    Title = "Teleport to Player",
-    Values = GetPlayerNames(),
-    Value = "",
-    Callback = function(v)
-        if v and v ~= "" then
-            local target = Players:FindFirstChild(v)
-            if target and target.Character then
-                local char, root = GetCharacter()
-                if char and root then
-                    root.CFrame = target.Character:FindFirstChild("HumanoidRootPart").CFrame + Vector3.new(0,3,0)
+local teleportSection = Misc:Section({Title = "Teleport"})
+local TeleportDropdown
+local function CreateTeleportDropdown()
+    if TeleportDropdown then pcall(function() TeleportDropdown:Destroy() end) end
+    TeleportDropdown = teleportSection:Dropdown({
+        Title = "Teleport to Player",
+        Values = GetPlayerNames(),
+        Value = "",
+        Callback = function(v)
+            if v and v ~= "" then
+                local target = Players:FindFirstChild(v)
+                if target and target.Character then
+                    local char, root = GetCharacter()
+                    if char and root then
+                        root.CFrame = target.Character:FindFirstChild("HumanoidRootPart").CFrame + Vector3.new(0,3,0)
+                    end
                 end
             end
         end
-    end
-})
+    })
+end
+CreateTeleportDropdown()
 
-Misc:Section({Title = "Whitelist", Side = "right"})
-Misc:Input({Title = "Add Friend", Placeholder = "PlayerName", Callback = function(txt)
+local whitelistSection = Misc:Section({Title = "Whitelist"})
+whitelistSection:Input({Title = "Add Friend", Placeholder = "PlayerName", Callback = function(txt)
     if txt ~= "" then
         local exists = false
         for _, f in ipairs(Config.Friends) do if string.lower(f) == string.lower(txt) then exists = true break end end
         if not exists then table.insert(Config.Friends, txt) end
     end
 end})
-Misc:Button({Title = "Clear Whitelist", Callback = function() Config.Friends = {} end})
-Misc:Section({Title = "Protection", Side = "left"})
-Misc:Toggle({Title = "Anti-Void", Default = false, Callback = function(v) Config.AntiVoid = v end})
-Misc:Toggle({Title = "Anti-AFK", Default = false, Callback = function(v) Config.AntiAFK = v end})
+whitelistSection:Button({Title = "Clear Whitelist", Callback = function() Config.Friends = {} end})
 
-Settings:Section({Title = "Transparency", Side = "left"})
-Settings:Slider({Title = "Transparency", Value = {Min = 0, Max = 1, Default = 0.63, Step = 0.01}, Callback = function(v) WindUI.TransparencyValue = v end})
-Settings:Button({Title = "Reset Transparency", Callback = function() WindUI.TransparencyValue = 0.63 end})
+local protectSection = Misc:Section({Title = "Protection"})
+protectSection:Toggle({Title = "Anti-Void", Default = false, Callback = function(v) Config.AntiVoid = v end})
+protectSection:Toggle({Title = "Anti-AFK", Default = false, Callback = function(v) Config.AntiAFK = v end})
+
+local transSection = Settings:Section({Title = "Transparency"})
+transSection:Slider({Title = "Transparency", Value = {Min = 0, Max = 1, Default = 0.63, Step = 0.01}, Callback = function(v) WindUI.TransparencyValue = v end})
+transSection:Button({Title = "Reset Transparency", Callback = function() WindUI.TransparencyValue = 0.63 end})
+
+local function UpdateDropdowns()
+    CreateOrbitDropdown()
+    CreateTeleportDropdown()
+end
+Players.PlayerAdded:Connect(UpdateDropdowns)
+Players.PlayerRemoving:Connect(UpdateDropdowns)
 
 local orbitAngle = 0
 local lastVoidCheck = 0
@@ -521,19 +551,21 @@ RunService.RenderStepped:Connect(function(deltaTime)
     hum.JumpPower = Config.JumpPower
     Camera.FieldOfView = Config.FOV
 
-    if Config.RapidFire then
-        pcall(function()
-            local tool = char:FindFirstChildOfClass("Tool")
-            if tool and tool:FindFirstChild("Handle") then
-                tool:Activate()
-            end
-        end)
-    end
-
     if Config.Noclip then
         for _, part in ipairs(char:GetDescendants()) do
             if part:IsA("BasePart") then part.CanCollide = false end
         end
+    else
+        for _, part in ipairs(char:GetDescendants()) do
+            if part:IsA("BasePart") then part.CanCollide = true end
+        end
+    end
+
+    if Config.RapidFire then
+        pcall(function()
+            local tool = char:FindFirstChildOfClass("Tool")
+            if tool and tool:FindFirstChild("Handle") then tool:Activate() end
+        end)
     end
 
     if Config.AntiVoid and root.Position.Y < -50 and tick() - lastVoidCheck > 0.5 then
@@ -563,7 +595,7 @@ RunService.RenderStepped:Connect(function(deltaTime)
         if UIS:IsKeyDown(Enum.KeyCode.D) then dir = dir + Camera.CFrame.RightVector end
         root.Velocity = Vector3.new(dir.X * Config.AirWalkSpeed, 0, dir.Z * Config.AirWalkSpeed)
     else
-        if hum.PlatformStand then
+        if hum.PlatformStand == true then
             hum.PlatformStand = false
         end
     end
@@ -588,9 +620,7 @@ RunService.RenderStepped:Connect(function(deltaTime)
             targetRoot = closest
         else
             local pl = Players:FindFirstChild(Config.OrbitTarget)
-            if pl and pl.Character then
-                targetRoot = pl.Character:FindFirstChild("HumanoidRootPart")
-            end
+            if pl and pl.Character then targetRoot = pl.Character:FindFirstChild("HumanoidRootPart") end
         end
         if targetRoot then
             orbitAngle = (orbitAngle + Config.OrbitSpeed * 0.05) % (math.pi * 2)
@@ -611,6 +641,9 @@ RunService.RenderStepped:Connect(function(deltaTime)
             hum:ChangeState(Enum.HumanoidStateType.Jumping)
         end
     end
+
+    Lighting.Brightness = Config.Fullbright and 3 or 1
+    Lighting.FogEnd = Config.NoFog and 99999 or 9999
 
     if Config.ThirdPerson then
         Plr.CameraMode = Enum.CameraMode.Classic
